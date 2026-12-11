@@ -1,5 +1,6 @@
 import {Chess} from './chess.mjs';
 import {analyze} from './engine.mjs';
+import {FishEngine} from './fish.mjs';
 const $=id=>document.getElementById(id);
 const files='abcdefgh', names={p:'пешка',n:'конь',b:'слон',r:'ладья',q:'ферзь',k:'король'};
 const shapes={
@@ -11,18 +12,16 @@ q:'<path d="M12 39h24l2 4H10z"/><path d="M15 35h18l2 4H13z"/><path d="M15 34 8 1
 k:'<path d="M22 5h4v4h5v4h-5v6h-4v-6h-5V9h5z"/><path d="M15 36h18l4 5H11z"/><path d="M17 35c-1-5-5-7-5-12 0-4 3-7 7-7 2 0 4 1 5 3 1-2 3-3 5-3 4 0 7 3 7 7 0 5-4 7-5 12z"/><path d="M17 31h14" fill="none"/>'
 };
 const icon=(p)=>'<svg aria-hidden="true" viewBox="0 0 48 48" class="piece" style="color:'+(p.color==='w'?'#394335':'#c8d3b9')+'" fill="'+(p.color==='w'?'#f5f3e6':'#343d34')+'" stroke="'+(p.color==='w'?'#3e493b':'#18241b')+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+shapes[p.type]+'</svg>';
-let chess=new Chess(),sel=null,last=null,thinking=false,end=null,shownDefense=false,lastScore=0,round=0,queue=[],sceneActive=false,sceneId=0,sceneAction=null,promo=null,confirmAction=null,preferredFocus=null;
-let worker;
-try{worker=new Worker('./engine.mjs',{type:'module'});}catch{}
-const pending=new Map();let seq=0;
-const local=fen=>new Promise(resolve=>setTimeout(()=>{try{resolve(analyze(fen,2,220));}catch{resolve(null);}},24));
-if(worker){
- worker.onmessage=e=>{const req=pending.get(e.data.id);if(!req)return;pending.delete(e.data.id);clearTimeout(req.timer);if(e.data.error)local(req.fen).then(req.resolve);else req.resolve(e.data);};
- worker.onerror=()=>{worker?.terminate();worker=null;for(const req of pending.values()){clearTimeout(req.timer);local(req.fen).then(req.resolve);}pending.clear();};
-}
+let chess=new Chess(),sel=null,last=null,animatedLast=null,thinking=false,end=null,shownDefense=false,lastScore=0,round=0,queue=[],sceneActive=false,sceneId=0,sceneAction=null,promo=null,confirmAction=null,preferredFocus=null;
+const fish=new FishEngine(state=>{
+ $('engineName').textContent=state==='ready'?'Stockfish 19':'резервный бот';
+});
+fish.init().catch(()=>{$('engineName').textContent='резервный бот';});
 function request(fen){
- if(!worker)return local(fen);
- return new Promise(resolve=>{const id=++seq;const timer=setTimeout(()=>{pending.delete(id);local(fen).then(resolve);},1900);pending.set(id,{resolve,fen,timer});worker.postMessage({id,fen});});
+ return fish.query(fen).catch(()=>{
+  $('engineName').textContent='резервный бот';
+  return new Promise(resolve=>setTimeout(()=>{try{resolve(analyze(fen,2,220));}catch{resolve(null);}},24));
+ });
 }
 function chat(who,msg){
  const line=document.createElement('p'),b=document.createElement('b');b.textContent=who+': ';b.className=who==='Mittens'?'cat':'';line.append(b,document.createTextNode(msg));$('chat').append(line);while($('chat').children.length>14)$('chat').firstChild.remove();$('chat').scrollTop=$('chat').scrollHeight;
@@ -32,12 +31,32 @@ function score(v){
  $('bar').style.height=(50+48*Math.tanh(v/680))+'%';
 }
 function stopReason(){
- if(chess.isCheckmate())return {label:chess.turn()==='w'?'Мат · Levy победил':'Мат · Mittens победил',draw:false};
+ if(chess.isCheckmate())return {label:chess.turn()==='w'?'Мат · Levy победил':'Мат · Mittens победил',winner:chess.turn()==='w'?'b':'w',draw:false};
  if(chess.isStalemate())return {label:'Ничья · пат',draw:true};
  if(chess.isThreefoldRepetition())return {label:'Ничья · повтор позиции',draw:true};
  if(chess.isInsufficientMaterial())return {label:'Ничья · недостаточно материала',draw:true};
  if(chess.isDraw())return {label:'Ничья · правило 50 ходов',draw:true};
  return null;
+}
+function animateMove(board,m){
+ if(!m||m===animatedLast)return;
+ animatedLast=m;
+ if(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+ const slide=(from,to)=>{
+  const a=board.querySelector('[data-square="'+from+'"]'),b=board.querySelector('[data-square="'+to+'"]');
+  const piece=b?.querySelector('.piece');
+  if(!a||!b||!piece?.animate)return;
+  const origin=a.getBoundingClientRect(),dest=b.getBoundingClientRect();
+  const x=origin.left-dest.left,y=origin.top-dest.top;
+  b.classList.add('in-flight');
+  const anim=piece.animate([{transform:'translate('+x+'px,'+y+'px)'},{transform:'translate(0,0)'}],{duration:205,easing:'cubic-bezier(.2,.75,.22,1)'});
+  anim.onfinish=anim.oncancel=()=>b.classList.remove('in-flight');
+ };
+ slide(m.from,m.to);
+ if(m.flags.includes('k'))slide('h'+m.to[1],'f'+m.to[1]);
+ if(m.flags.includes('q'))slide('a'+m.to[1],'d'+m.to[1]);
+ const tile=board.querySelector('[data-square="'+m.to+'"]');
+ if(m.captured||m.promotion)tile?.classList.add('land');
 }
 function render(focus){
  const board=$('board'),legal=sel&&!end&&chess.turn()==='w'&&!thinking?chess.moves({square:sel,verbose:true}):[];
@@ -54,6 +73,7 @@ function render(focus){
   nodes.push(b);
  }
  board.replaceChildren(...nodes);
+ animateMove(board,last);
  if(focus)board.querySelector('[data-square="'+focus+'"]')?.focus({preventScroll:true});
  const h=chess.history(), rows=[];
  for(let i=0;i<h.length;i+=2){
@@ -79,10 +99,11 @@ function hype(before,after,known=true){
  if(before-after>=330)return 'blunder';
  return null;
 }
-function complete(reason){
+function complete(reason,scenes=[]){
  end=reason;thinking=false;sel=null;render();
- if(reason.draw)return play(['draw']);
- return Promise.resolve();
+ if(reason.draw)scenes=[...scenes,'draw'];
+ if(reason.winner==='w')scenes=[...scenes,'victory'];
+ return play(scenes);
 }
 async function whiteMove(move){
  if(thinking||end||sceneActive)return;
@@ -94,9 +115,12 @@ async function whiteMove(move){
  if(hasDefense){triggers.push('defense');shownDefense=true;}
  const reason=stopReason();
  if(reason){
-  if(!reason.draw&&chess.turn()==='b'){score(30000);triggers.push('good');}
-  if(triggers.length)await play(triggers);
-  if(ticket===round)await complete(reason);return;
+  if(reason.winner==='w')score(30000);
+  if(reason.winner==='w'&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+   await new Promise(resolve=>setTimeout(resolve,230));
+   if(ticket!==round||end)return;
+  }
+  await complete(reason,triggers);return;
  }
  const f=chess.fen();
  const afterJob=request(f);
@@ -173,6 +197,14 @@ const scripts={
  defense:[{t:'Защита собрана. Levy заряжает лазер.',stage:'board-show'},{t:'LEVY СЖИГАЕТ ДОСКУ',stage:'board-show burned',beams:['lb']},...battle],
  blunder:[{t:'ЗЕВОК. Levy целится в короля.',king:true},{t:'КОРОЛЬ СГОРАЕТ',king:true,stage:'king-gone',beams:['lb']},...battle],
  good:[{t:'MY FUCKIN SON',stage:'pop',feed:'Levy'}],
+ victory:[
+  {t:'ТЫ ЧИТЕР, MITTENS!',stage:'pop',feed:'Levy',ms:1250},
+  {t:'Mittens: «Это был мат, бро».',feed:'Mittens',msg:'Это был мат, бро.',ms:900},
+  {t:'LEVY ТРЕБУЕТ РЕВАНШ',beams:['lm']},
+  {t:'MITTENS ОТВЕЧАЕТ',beams:['ml']},
+  {t:'ЛАЗЕРНЫЙ РЕВАНШ',beams:['lm','ml']},
+  {t:'МАТ. Победа Mittens засчитана.'}
+ ],
  draw:Array.from({length:8},(_,i)=>({t:'BRILLIANT'+(i>2?' !'.repeat(Math.min(3,i-2)):''),stage:'pop',feed:i%2?'Levy':'Mittens'}))
 };
 const points={l:[25,26],m:[75,26],d:[50,66],b:[50,64]};
@@ -205,9 +237,9 @@ function play(keys){
    document.querySelector('.target').textContent=entry.king?'♔':'';
    $('rays').replaceChildren();for(const [a,b] of entry.beams||[])ray(a,b);
    if(entry.feed){
-    chat(entry.feed,entry.t);$('ticker').textContent=entry.feed+' · '+entry.t+'     '+$('ticker').textContent;
+    chat(entry.feed,entry.msg||entry.t);$('ticker').textContent=entry.feed+' · '+(entry.msg||entry.t)+'     '+$('ticker').textContent;
    }
-   tick=setTimeout(go,solo?1800:entry.feed?370:entry.beams?720:840);
+   tick=setTimeout(go,entry.ms??(solo?1800:entry.feed?370:entry.beams?720:840));
   };
   go();
  });

@@ -1,9 +1,9 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#171b18"><meta name="description" content="Шахматы против Levy с Mittens и лазерами"><title>Mittens vs Levy · Шахматный хаос</title><link rel="stylesheet" href="./style.css"></head><body>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#171b18"><meta name="description" content="Шахматы против Levy с Mittens и лазерами"><title>Mittens vs Levy · Stockfish</title><link rel="stylesheet" href="./style.css?v=3"></head><body>
 <main class="shell">
 <header class="mast"><div class="brand"><span class="mark" aria-hidden="true">♞</span><div><div class="eyebrow">ШАХМАТНАЯ АРЕНА</div><h1>Mittens <em>vs</em> Levy</h1></div></div><button class="soft menu" id="new">Новая партия</button></header>
 <div class="layout">
 <section class="match" aria-label="Партия">
-<div class="player"><img src="./levy.webp" alt=""><div><strong>Levy Rozman</strong><small>Чёрные · бот</small></div><span class="pill" id="black">БОТ</span></div>
+<div class="player"><img src="./levy.webp" alt=""><div><strong>Levy Rozman</strong><small>Чёрные · <span id="engineName">Stockfish 19</span></small></div><span class="pill" id="black">БОТ</span></div>
 <div class="court"><div class="meter" aria-hidden="true"><div id="bar"></div></div><div id="board" class="board" aria-label="Шахматная доска"></div></div>
 <div class="player"><img src="./mittens.webp" alt=""><div><strong>Mittens</strong><small>Белые · ты</small></div><span class="pill you" id="white">ТВОЙ ХОД</span></div>
 </section>
@@ -12,10 +12,10 @@
 <div id="chat" class="chat" aria-live="polite"></div>
 <div class="history" id="history" aria-label="История ходов"></div>
 <div class="actions"><button class="soft" id="draw">Предложить ничью</button><button class="soft" id="resign">Сдаться</button></div>
-<details><summary>Триггеры хаоса</summary><p><b>Защита с картинки:</b> Поставь белые пешки на d4 и e4, а коней на c3 и f3. Защита с картинки запускает лазерную битву.</p><p>Оценка от +10 или скачок на +10: <b>MY FUCKIN SON</b>. Зевок: лазер по королю. Ничья: спам <b>BRILLIANT</b>.</p><div class="demos"><button class="soft" id="practice">Потренировать защиту</button><button class="soft" data-demo="defense">Битва</button><button class="soft" data-demo="good">+10</button><button class="soft" data-demo="blunder">Зевок</button><button class="soft" data-demo="draw">Ничья</button></div></details>
+<details><summary>Триггеры хаоса</summary><p><b>Защита с картинки:</b> Поставь белые пешки на d4 и e4, а коней на c3 и f3. Защита с картинки запускает лазерную битву.</p><p>Оценка от +10 или скачок на +10: <b>MY FUCKIN SON</b>. Зевок: лазер по королю. Ничья: спам <b>BRILLIANT</b>. Победа белых: Levy обвиняет тебя в читах и устраивает лазерный реванш.</p><div class="demos"><button class="soft" id="practice">Потренировать защиту</button><button class="soft" data-demo="defense">Битва</button><button class="soft" data-demo="good">+10</button><button class="soft" data-demo="blunder">Зевок</button><button class="soft" data-demo="draw">Ничья</button><button class="soft" data-demo="victory">Победа</button></div></details>
 </aside>
 </div><footer>Фан-игра · не связана с Chess.com</footer></main>
 <dialog id="promotion" class="dialog"><h2>Превращение пешки</h2><div id="promoOptions"></div></dialog>
 <dialog id="confirm" class="dialog"><h2 id="askTitle"></h2><div class="actions"><button class="soft" id="cancel">Отмена</button><button class="soft you" id="ok">Да</button></div></dialog>
 <div class="scene" id="scene" hidden role="dialog" aria-modal="true" aria-label="Лазерная кат-сцена"><div class="scene-frame"><span class="eyebrow" id="sceneTag">ПАРТИЯ ВЫШЛА ИЗ-ПОД КОНТРОЛЯ</span><button class="soft skip" id="skip">Пропустить</button><div class="stage" id="stage"><div class="burnboard"></div><div class="actor lev"><img src="./levy.webp" alt=""><span>LEVY</span></div><div class="actor mit"><img src="./mittens.webp" alt=""><span>MITTENS</span></div><div class="actor dav"><img src="./david.webp" alt=""><span>ДАВИД</span></div><div class="target"></div><svg id="rays" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg></div><h2 id="sceneLine"></h2><div class="ticker" id="ticker"></div></div></div>
-<script type="module" src="./game.mjs"></script></body></html>
+<script type="module" src="./game.mjs?v=3"></script></body></html>
