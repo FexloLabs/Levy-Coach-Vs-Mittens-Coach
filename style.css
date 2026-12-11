@@ -36,7 +36,7 @@
 .particles i{position:absolute;display:block;width:var(--size);height:var(--size);opacity:0;background:var(--spark);box-shadow:0 0 8px var(--spark);border-radius:50%;animation:spark-flight var(--life) var(--delay) cubic-bezier(.14,.6,.2,1) both}
 .particles i.fragment{border-radius:1px;width:calc(var(--size) * 2);height:calc(var(--size) * 1.35);background:#a7a677}
 .aftermath:after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at 50% 70%,#dbea9e36,transparent 55%);animation:haze 1.4s ease-out both}
-.reel{height:3px;border-radius:8px;background:#343e32;margin-top:11px;overflow:hidden}.reel i{display:block;height:100%;background:linear-gradient(90deg,#875446,#becc8d);transform-origin:left;transform:scaleX(0)}
+
 @keyframes board-burn{0%{opacity:.9;filter:brightness(1);scale:1}26%{opacity:.95;filter:brightness(1.2) sepia(.8)}100%{opacity:.05;filter:brightness(.3) sepia(1);scale:.76}}
 @keyframes recoil-left{0%,100%{transform:translateX(0)}23%{transform:translateX(-12%) rotate(-8deg)}}
 @keyframes recoil-right{0%,100%{transform:translateX(0)}23%{transform:translateX(12%) rotate(8deg)}}
@@ -51,3 +51,8 @@
 @media(max-width:640px){.stage{aspect-ratio:1.18;max-height:61svh}.actor{width:29%;gap:3px}.dav{width:27%}.scene-frame>.eyebrow{font-size:.68rem}}
 @media(prefers-reduced-motion:reduce){.beam line{stroke-dashoffset:0}.stage .charge,.stage .impact-core{opacity:.37}.particles{display:none}}
 
+
+.scene-controls{display:flex;justify-content:flex-end;margin:0 0 8px}.scene-controls .skip{position:static}.shell{padding-top:max(12px,env(safe-area-inset-top))}
+
+.stage.clash .impact-core,.stage.clash .shockwave{left:var(--clash-x,50%);top:var(--clash-y,32%)}
+.eye-bloom{filter:blur(.65px)}

@@ -1,4 +1,7 @@
-const SCRIPT = new URL('./stockfish-19-lite-single.js', import.meta.url);
+const SCRIPTS={
+ wasm:new URL('./stockfish-19-lite-single.js',import.meta.url),
+ asm:new URL('./stockfish-19-asm.js',import.meta.url)
+};
 export function parseUciInfo(line, turn){
   const depth=Number(line.match(/\bdepth (\d+)/)?.[1]||0);
   const result=line.match(/\bscore (cp|mate) (-?\d+)/);
@@ -11,16 +14,17 @@ export function parseUciMove(line){
   return uci?{from:uci[1],to:uci[2],promotion:uci[3]}:null;
 }
 export class FishEngine{
-  constructor(report=()=>{}){
+  constructor(report=()=>{},mode='wasm'){
+    this.mode=mode;
     this.worker=null;this.pipeline=Promise.resolve();this.report=report;this.active=null;
   }
   init(){
     if(this.worker&&this.ready)return this.ready;
     return this.ready=new Promise((resolve,reject)=>{
       let w;
-      try{w=new Worker(SCRIPT);}catch(err){reject(err);return;}
+      try{w=new Worker(SCRIPTS[this.mode]);}catch(err){reject(err);return;}
       this.worker=w;
-      const timer=setTimeout(()=>fail(new Error('Stockfish startup timeout')),8000);
+      const timer=setTimeout(()=>fail(new Error('Stockfish startup timeout')),13500);
       let started=false;
       const fail=err=>{
         clearTimeout(timer);w.terminate();
@@ -46,8 +50,8 @@ export class FishEngine{
             if(line.startsWith('bestmove ')){
               clearTimeout(job.timer);this.active=null;
               const move=parseUciMove(line);
-              if(!job.info)job.reject(new Error('No Stockfish evaluation'));
-              else job.resolve({move,...job.info});
+              if(!move&&!job.info)job.reject(new Error('No Stockfish move'));
+              else job.resolve({move,score:null,depth:0,...job.info});
             }
           }
         }
@@ -62,10 +66,10 @@ export class FishEngine{
         const timer=setTimeout(()=>{
           if(this.worker===w){w.terminate();this.worker=null;this.ready=null;}
           this.active=null;this.report('fallback');reject(new Error('Stockfish search timeout'));
-        },3000);
+        },4500);
         this.active={turn:fen.split(' ')[1],resolve,reject,timer,info:null};
         w.postMessage('position fen '+fen);
-        w.postMessage('go depth 14 movetime 460');
+        w.postMessage(this.mode==='asm'?'go depth 11 movetime 620':'go depth 14 movetime 460');
       });
     });
     this.pipeline=next.catch(()=>{});

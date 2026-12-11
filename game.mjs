@@ -1,6 +1,6 @@
 import {Chess} from './chess.mjs';
 import {analyze} from './engine.mjs';
-import {FishEngine} from './fish.mjs';
+import {FishEngine} from './fish.mjs?v=5';
 const $=id=>document.getElementById(id);
 const files='abcdefgh', names={p:'пешка',n:'конь',b:'слон',r:'ладья',q:'ферзь',k:'король'};
 const shapes={
@@ -14,15 +14,22 @@ k:'<path d="M22 5h4v4h5v4h-5v6h-4v-6h-5V9h5z"/><path d="M15 36h18l4 5H11z"/><pat
 const icon=(p)=>'<svg aria-hidden="true" viewBox="0 0 48 48" class="piece" style="color:'+(p.color==='w'?'#394335':'#c8d3b9')+'" fill="'+(p.color==='w'?'#f5f3e6':'#343d34')+'" stroke="'+(p.color==='w'?'#3e493b':'#18241b')+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+shapes[p.type]+'</svg>';
 let notice="";
 let chess=new Chess(),sel=null,last=null,animatedLast=null,thinking=false,end=null,shownDefense=false,lastScore=0,round=0,queue=[],sceneActive=false,sceneId=0,sceneAction=null,promo=null,confirmAction=null,preferredFocus=null;
-const fish=new FishEngine(state=>{
- $('engineName').textContent=state==='ready'?'Stockfish 19':'резервный бот';
-});
-fish.init().catch(()=>{$('engineName').textContent='резервный бот';});
+const fish=new FishEngine();
+const fishAsm=new FishEngine(()=>{},'asm');
+let useAsm=false, engineQueue=Promise.resolve();
+const warmed=fish.init().then(()=>true,()=>{useAsm=true;return false;});
 function request(fen){
- return fish.query(fen).catch(()=>{
-  $('engineName').textContent='резервный бот';
-  return new Promise(resolve=>setTimeout(()=>{try{resolve(analyze(fen,2,220));}catch{resolve(null);}},24));
+ const result=engineQueue.then(async()=>{
+  await warmed;
+  if(!useAsm){
+   try{return await fish.query(fen);}catch{useAsm=true;}
+  }
+  try{return await fishAsm.query(fen);}catch{
+   return new Promise(resolve=>setTimeout(()=>{try{resolve(analyze(fen,2,220));}catch{resolve(null);}},24));
+  }
  });
+ engineQueue=result.catch(()=>{});
+ return result;
 }
 function chat(who,msg){
  $('chat').hidden=false;
@@ -86,7 +93,6 @@ function render(focus){
  if(!rows.length){const el=document.createElement('div');el.className='empty';el.textContent='Ходов пока нет';rows.push(el);}
  $('history').replaceChildren(...rows);$('history').scrollTop=$('history').scrollHeight;
  $('white').textContent=end?'БЕЛЫЕ':thinking?'ЖДЁМ LEVY':'ТВОЙ ХОД';
- $('black').textContent=thinking&&!end?'ДУМАЕТ':'БОТ';
  $('status').textContent=end?end.label:thinking?(chess.inCheck()?'Шах чёрным · Levy думает':'Levy думает…'):(chess.inCheck()?'Шах! Твой ход':notice||'Твой ход · белые');
  $('draw').disabled=!!end||thinking;$('resign').disabled=!!end;
 }
@@ -129,9 +135,9 @@ async function whiteMove(move){
  const beforeJob=request(before);
  const [post,prior]=await Promise.all([afterJob,beforeJob]);
  if(round!==ticket)return;
- if(post){
+ if(post&&Number.isFinite(post.score)){
   score(post.score);
-  const verdict=hype(prior?.score??prev,post.score,!!prior&&!!post.depth&&!!prior.depth);
+  const verdict=hype(prior?.score??prev,post.score,Number.isFinite(prior?.score)&&!!post.depth&&!!prior.depth);
   if(verdict)triggers.push(verdict);
  }
  if(triggers.length)await play(triggers);
@@ -212,22 +218,82 @@ const scripts={
  draw:Array.from({length:8},(_,i)=>({t:'BRILLIANT',stage:'pop',feed:i%2?'Levy':'Mittens',ms:330}))
 };
 const points={l:[24,32],m:[76,32],c:[50,32],d:[50,69],b:[50,67]};
-function ray(a,b,i){
- const svg=$('rays'),ns='http://www.w3.org/2000/svg';
- const p=points[a],q=points[b],color=a==='l'?'#ff7653':'#bbf78a';
- const g=document.createElementNS(ns,'g');
- g.setAttribute('class','beam');g.style.setProperty('--beam-delay',i*52+'ms');
- for(const [stroke,width,opacity] of [[color,12,.075],[color,8,.12],[color,4,.24],[color,1.65,.91],['#f9edd7',.54,1]]){
-  const l=document.createElementNS(ns,'line');
-  for(const [k,v] of Object.entries({x1:p[0],y1:p[1],x2:q[0],y2:q[1],stroke,'stroke-width':width,opacity,'stroke-linecap':'round',pathLength:100}))l.setAttribute(k,v);
-  g.append(l);
+const portraits={
+ l:{selector:'.actor.lev img',eyes:[[90,84],[135,85]],color:'#ff7653',charge:'.lev-charge'},
+ m:{selector:'.actor.mit img',eyes:[[68,74],[141,72]],color:'#bbf78a',charge:'.mit-charge'}
+};
+let rayFrame=0;
+function mean([p,q]){return [(p[0]+q[0])/2,(p[1]+q[1])/2];}
+function sceneGeometry(){
+ const svg=$('rays'),viewport=svg.getBoundingClientRect();
+ const width=viewport.width||1,height=viewport.height||1;
+ function map(name){
+  const {selector,eyes}=portraits[name],img=document.querySelector(selector);
+  if(!img||!img.offsetWidth||!img.offsetHeight)return [points[name],points[name]];
+  const rect=img.getBoundingClientRect();
+  const transform=getComputedStyle(img).transform;
+  const matrix=transform&&transform!=='none'&&typeof DOMMatrixReadOnly!=='undefined'?new DOMMatrixReadOnly(transform):null;
+  return eyes.map(([x,y])=>{
+   const dx=img.clientLeft+x*img.clientWidth/224-img.offsetWidth/2;
+   const dy=img.clientTop+y*img.clientHeight/224-img.offsetHeight/2;
+   const px=rect.left+rect.width/2+(matrix?matrix.a*dx+matrix.c*dy:dx);
+   const py=rect.top+rect.height/2+(matrix?matrix.b*dx+matrix.d*dy:dy);
+   return [(px-viewport.left)*100/width,(py-viewport.top)*100/height];
+  });
  }
- svg.append(g);
+ const eyes={l:map('l'),m:map('m')};
+ const l=mean(eyes.l),m=mean(eyes.m);
+ return {eyes,pins:{...points,l,m,c:mean([l,m])}};
 }
+function renderRays(beams){
+ const svg=$('rays'),stage=$('stage'),ns='http://www.w3.org/2000/svg';
+ cancelAnimationFrame(rayFrame);rayFrame=0;svg.replaceChildren();
+ const set=(el,attrs)=>{for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
+ const rays=[];
+ for(const [i,[a,b]] of beams.entries()){
+  const color=portraits[a].color,group=set(document.createElementNS(ns,'g'),{class:'beam','data-actor':a});
+  group.style.setProperty('--beam-delay',i*52+'ms');
+  for(let eye=0;eye<2;eye++){
+   const layers=[];
+   for(const [stroke,width,opacity] of [[color,6,.08],[color,3.2,.19],[color,1.08,.92],['#f9edd7',.36,1]]){
+    const l=set(document.createElementNS(ns,'line'),{stroke,'stroke-width':width,opacity,'stroke-linecap':'round',pathLength:100});
+    group.append(l);layers.push(l);
+   }
+   const halo=set(document.createElementNS(ns,'ellipse'),{class:'eye-bloom','data-eye':eye,rx:1.38,ry:1.95,fill:color,opacity:.38});
+   const core=set(document.createElementNS(ns,'ellipse'),{class:'eye-glint',rx:.42,ry:.51,fill:'#f9edd7',opacity:.92});
+   group.append(halo,core);rays.push({a,b,eye,layers,halo,core,last:''});
+  }
+  svg.append(group);
+ }
+ function draw(){
+  const {eyes,pins}=sceneGeometry();
+  for(const name of Object.keys(portraits)){
+   const node=document.querySelector(portraits[name].charge),[x,y]=pins[name];
+   if(node){node.style.left=x.toFixed(2)+'%';node.style.top=y.toFixed(2)+'%';}
+  }
+  if(stage.classList.contains('clash')){
+   stage.style.setProperty('--clash-x',pins.c[0].toFixed(2)+'%');
+   stage.style.setProperty('--clash-y',pins.c[1].toFixed(2)+'%');
+  }
+  for(const ray of rays){
+   const [x,y]=eyes[ray.a][ray.eye], [tx,ty]=pins[ray.b];
+   const endY=ty+(ray.eye===0?-1:1)*(ray.b==='c'?1.25:2.05);
+   const [x1,y1,x2,y2]=[x,y,tx,endY].map(n=>n.toFixed(2));
+   const key=[x1,y1,x2,y2].join(',');
+   if(key===ray.last)continue;
+   ray.last=key;
+   ray.layers.forEach(l=>set(l,{x1,y1,x2,y2}));
+   for(const eye of [ray.halo,ray.core])set(eye,{cx:x1,cy:y1});
+  }
+  if(rays.length)rayFrame=requestAnimationFrame(draw);
+ }
+ draw();
+}
+
 function sparks(at){
  const root=$('particles');
  if(!at){root.replaceChildren();return;}
- const [x,y]=points[at];
+ const [x,y]=sceneGeometry().pins[at];
  const count=at==='c'?40:30, pieces=[];
  for(let i=0;i<count;i++){
   const t=i*2.39996,range=20+(i*47)%115;
@@ -239,19 +305,17 @@ function sparks(at){
  }
  root.replaceChildren(...pieces);
 }
-let tick=null,reel=null;
+let tick=null;
 function cancelScene(){
  sceneId++;clearTimeout(tick);queue=[];sceneActive=false;$('scene').hidden=true;$('stage').className='stage';
- $('rays').replaceChildren();$('particles').replaceChildren();reel?.cancel();reel=null;document.querySelector('.shell').inert=false;
+ cancelAnimationFrame(rayFrame);rayFrame=0;$('rays').replaceChildren();$('particles').replaceChildren();document.querySelector('.shell').inert=false;
  const resolve=sceneAction;sceneAction=null;if(resolve)resolve();
 }
 function play(keys){
  const events=keys.flatMap(k=>scripts[k]||[]);
  if(!events.length)return Promise.resolve();
- const total=events.reduce((sum,event)=>sum+event.ms,0);
  const token=++sceneId;queue=events;sceneActive=true;
  preferredFocus=document.activeElement;$('scene').hidden=false;document.querySelector('.shell').inert=true;$('skip').focus({preventScroll:true});
- reel=$('reelFill').animate?.([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:total,fill:'forwards'});
  return new Promise(resolve=>{
   sceneAction=resolve;
   const go=()=>{
@@ -261,7 +325,7 @@ function play(keys){
    const stage=$('stage');stage.className='stage '+(entry.stage||'');
    const title=$('sceneLine');title.textContent=entry.t||'';title.hidden=!entry.t;
    document.querySelector('.target').textContent=entry.king?'♔':'';
-   $('rays').replaceChildren();(entry.beams||[]).forEach(([a,b],i)=>ray(a,b,i));
+   renderRays(entry.beams||[]);
    sparks(entry.spark);
    if(entry.feed)chat(entry.feed,entry.t);
    tick=setTimeout(go,entry.ms);
