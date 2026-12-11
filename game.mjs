@@ -138,7 +138,7 @@ async function whiteMove(move){
  if(post&&Number.isFinite(post.score)){
   score(post.score);
   const verdict=hype(prior?.score??prev,post.score,Number.isFinite(prior?.score)&&!!post.depth&&!!prior.depth);
-  if(verdict)triggers.push(verdict);
+  if(verdict&&!hasDefense)triggers.push(verdict);
  }
  if(triggers.length)await play(triggers);
  if(round!==ticket||end)return;
@@ -211,13 +211,18 @@ const davidEnd=[
  {stage:'has-david gone aftermath',spark:'d',ms:2100}
 ];
 const scripts={
- defense:[{stage:'board-show charge-l',ms:1500},{stage:'board-show burned board-hit',beams:['lb'],spark:'b',ms:1750},...duel,...davidEnd],
+ defense:[
+  {stage:'board-show defense-king charge-l',king:true,ms:1350},
+  {stage:'board-show defense-king king-hit',king:true,beams:['lk'],spark:'k',ms:1500},
+  {stage:'board-show defense-king king-ash',king:true,spark:'k',ms:600},
+  ...duel,...davidEnd
+ ],
  blunder:[{stage:'charge-l',king:true,ms:1500},{stage:'king-gone board-hit',king:true,beams:['lb'],spark:'b',ms:1750},...duel,...davidEnd],
  good:[{t:'MY FUCKIN SON',stage:'pop',feed:'Levy',ms:1450}],
  victory:[{t:'ТЫ ЧИТЕР, MITTENS!',stage:'charge-l',feed:'Levy',ms:1650},...duel,...davidEnd],
  draw:Array.from({length:8},(_,i)=>({t:'BRILLIANT',stage:'pop',feed:i%2?'Levy':'Mittens',ms:330}))
 };
-const points={l:[24,32],m:[76,32],c:[50,32],d:[50,69],b:[50,67]};
+const points={l:[24,32],m:[76,32],c:[50,32],d:[50,69],k:[50,64],b:[50,67]};
 const portraits={
  l:{selector:'.actor.lev img',eyes:[[90,84],[135,85]],color:'#ff7653',charge:'.lev-charge'},
  m:{selector:'.actor.mit img',eyes:[[68,74],[141,72]],color:'#bbf78a',charge:'.mit-charge'}
@@ -297,9 +302,9 @@ function sparks(at){
  const count=at==='c'?40:30, pieces=[];
  for(let i=0;i<count;i++){
   const t=i*2.39996,range=20+(i*47)%115;
-  const el=document.createElement('i'),tile=(at==='b'&&i%3===0);
+  const el=document.createElement('i'),tile=((at==='b'||at==='k')&&i%3===0);
   el.className=tile?'fragment':'spark';
-  const custom={left:x+'%',top:y+'%','--dx':Math.cos(t)*range+'px','--dy':Math.sin(t)*range+'px','--rot':((i*67)%360)+'deg','--delay':((i*37)%560)+'ms','--life':(710+(i*67)%720)+'ms','--spark':i%3===0?'#e1f8b6':i%3===1?'#ff9363':'#fff0be','--size':(2+(i*5)%7)+'px'};
+  const custom={left:x+'%',top:y+'%','--dx':Math.cos(t)*range+'px','--dy':Math.sin(t)*range+'px','--rot':((i*67)%360)+'deg','--delay':((at==='k'?190:0)+(i*37)%560)+'ms','--life':(710+(i*67)%720)+'ms','--spark':i%3===0?'#e1f8b6':i%3===1?'#ff9363':'#fff0be','--size':(2+(i*5)%7)+'px'};
   for(const [k,v] of Object.entries(custom))el.style.setProperty(k,v);
   pieces.push(el);
  }
@@ -324,7 +329,10 @@ function play(keys){
    if(!entry){const returnTo=preferredFocus;cancelScene();if(returnTo?.isConnected)returnTo.focus({preventScroll:true});return;}
    const stage=$('stage');stage.className='stage '+(entry.stage||'');
    const title=$('sceneLine');title.textContent=entry.t||'';title.hidden=!entry.t;
-   document.querySelector('.target').textContent=entry.king?'♔':'';
+   const target=document.querySelector('.target');
+   target.innerHTML=entry.king?icon({type:'k',color:'w'}):'';
+   target.setAttribute('aria-hidden',entry.king?'false':'true');
+   if(entry.king)target.setAttribute('aria-label','Белый король');
    renderRays(entry.beams||[]);
    sparks(entry.spark);
    if(entry.feed)chat(entry.feed,entry.t);
